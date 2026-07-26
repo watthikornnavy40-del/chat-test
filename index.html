@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AnonChat P2P Realtime</title>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: rgba(23, 32, 54, 0.65);
+            --border-glow: linear-gradient(135deg, rgba(0, 229, 255, 0.4), rgba(157, 0, 255, 0.4));
+            --accent-cyan: #00e5ff;
+            --accent-purple: #9d00ff;
+            --text-main: #f1f5f9;
+            --text-muted: #64748b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            height: 100vh;
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 15% 20%, rgba(157, 0, 255, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(0, 229, 255, 0.15) 0%, transparent 40%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            color: var(--text-main);
+        }
+
+        .chat-app {
+            width: 100%;
+            max-width: 460px;
+            height: 88vh;
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-radius: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(0, 229, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            animation: fadeIn 0.6s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .header {
+            padding: 20px;
+            background: rgba(11, 15, 25, 0.6);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 1.1rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 12px;
+        }
+
+        .status-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff4444;
+            transition: background 0.3s ease;
+        }
+
+        .id-badge {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(0, 229, 255, 0.2);
+            padding: 8px 14px;
+            border-radius: 12px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            color: var(--accent-cyan);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            word-break: break-all;
+        }
+
+        .id-badge:hover {
+            border-color: var(--accent-cyan);
+            box-shadow: 0 0 12px rgba(0, 229, 255, 0.3);
+        }
+
+        .connect-box {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .connect-box input {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 10px 14px;
+            border-radius: 12px;
+            color: #fff;
+            outline: none;
+            font-size: 0.85rem;
+            transition: border-color 0.3s;
+        }
+
+        .connect-box input:focus {
+            border-color: var(--accent-purple);
+        }
+
+        .connect-box button {
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-cyan));
+            border: none;
+            color: #fff;
+            padding: 10px 18px;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+
+        .connect-box button:hover {
+            opacity: 0.9;
+            transform: scale(1.02);
+        }
+
+        .messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .msg {
+            max-width: 78%;
+            padding: 12px 16px;
+            border-radius: 16px;
+            font-size: 0.9rem;
+            line-height: 1.45;
+            word-wrap: break-word;
+            animation: msgPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes msgPop {
+            from { opacity: 0; transform: translateY(10px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .msg.system {
+            align-self: center;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 6px 12px;
+            border-radius: 20px;
+        }
+
+        .msg.me {
+            align-self: flex-end;
+            background: linear-gradient(135deg, #7928ca, #4338ca);
+            color: #fff;
+            border-bottom-right-radius: 4px;
+            box-shadow: 0 4px 15px rgba(121, 40, 202, 0.3);
+        }
+
+        .msg.peer {
+            align-self: flex-start;
+            background: rgba(255, 255, 255, 0.07);
+            color: var(--text-main);
+            border-bottom-left-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .input-bar {
+            padding: 16px 20px;
+            background: rgba(11, 15, 25, 0.6);
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            gap: 10px;
+        }
+
+        .input-bar input {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 12px 18px;
+            border-radius: 30px;
+            color: #fff;
+            outline: none;
+            font-size: 0.9rem;
+            transition: all 0.3s;
+        }
+
+        .input-bar input:focus {
+            border-color: var(--accent-cyan);
+            box-shadow: 0 0 15px rgba(0, 229, 255, 0.2);
+        }
+
+        .input-bar button {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            border: none;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            color: #fff;
+            font-size: 1.1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+
+        .input-bar button:disabled {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-muted);
+            cursor: not-allowed;
+        }
+
+        .input-bar button:not(:disabled):hover {
+            transform: scale(1.08);
+            box-shadow: 0 0 15px rgba(0, 229, 255, 0.4);
+        }
+
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+<div class="chat-app">
+    <div class="header">
+        <h1>AnonChat P2P</h1>
+        <div class="status-container">
+            <div class="status-dot" id="status-dot"></div>
+            <span id="status-text">Connecting Server...</span>
+        </div>
+        <div class="id-badge" id="my-id-badge" onclick="copyMyId()">ID: Generating...</div>
+        <div class="connect-box">
+            <input type="text" id="peer-id-input" placeholder="Enter partner's ID">
+            <button id="connect-btn" onclick="connectToPeer()">Connect</button>
+        </div>
+    </div>
+
+    <div class="messages" id="messages">
+        <div class="msg system">Share your ID or enter partner's ID</div>
+    </div>
+
+    <div class="input-bar">
+        <input type="text" id="msg-input" placeholder="Type a message..." disabled onkeypress="handleKey(event)">
+        <button id="send-btn" disabled onclick="sendMsg()">➔</button>
+    </div>
+</div>
+
+<script>
+    const peer = new Peer();
+    let conn = null;
+
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const myIdBadge = document.getElementById('my-id-badge');
+    const peerIdInput = document.getElementById('peer-id-input');
+    const connectBtn = document.getElementById('connect-btn');
+    const messagesEl = document.getElementById('messages');
+    const msgInput = document.getElementById('msg-input');
+    const sendBtn = document.getElementById('send-btn');
+
+    peer.on('open', (id) => {
+        myIdBadge.innerText = 'ID: ' + id;
+        statusText.innerText = 'Ready (Click ID to copy)';
+        statusDot.style.background = '#00ff88';
+    });
+
+    peer.on('connection', (c) => {
+        conn = c;
+        bindConnectionEvents();
+    });
+
+    function connectToPeer() {
+        const remoteId = peerIdInput.value.trim();
+        if (!remoteId) return;
+        statusText.innerText = 'Connecting to peer...';
+        conn = peer.connect(remoteId);
+        bindConnectionEvents();
+    }
+
+    function bindConnectionEvents() {
+        conn.on('open', () => {
+            statusText.innerText = 'Connected';
+            statusDot.style.background = '#00e5ff';
+            msgInput.disabled = false;
+            sendBtn.disabled = false;
+            peerIdInput.disabled = true;
+            connectBtn.disabled = true;
+            appendMsg('Connected with peer', 'system');
+        });
+
+        conn.on('data', (data) => {
+            appendMsg(data, 'peer');
+        });
+
+        conn.on('close', () => {
+            statusText.innerText = 'Disconnected';
+            statusDot.style.background = '#ff4444';
+            msgInput.disabled = true;
+            sendBtn.disabled = true;
+            peerIdInput.disabled = false;
+            connectBtn.disabled = false;
+            appendMsg('Peer disconnected', 'system');
+        });
+    }
+
+    function sendMsg() {
+        const text = msgInput.value.trim();
+        if (text && conn && conn.open) {
+            conn.send(text);
+            appendMsg(text, 'me');
+            msgInput.value = '';
+        }
+    }
+
+    function handleKey(e) {
+        if (e.key === 'Enter') sendMsg();
+    }
+
+    function appendMsg(text, type) {
+        const div = document.createElement('div');
+        div.classList.add('msg', type);
+        div.innerText = text;
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function copyMyId() {
+        const idText = myIdBadge.innerText.replace('ID: ', '');
+        if (idText.includes('Generating')) return;
+        navigator.clipboard.writeText(idText);
+        const originalText = myIdBadge.innerText;
+        myIdBadge.innerText = 'Copied to Clipboard!';
+        setTimeout(() => { myIdBadge.innerText = originalText; }, 1500);
+    }
+</script>
+
+</body>
+</html>
